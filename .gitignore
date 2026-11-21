@@ -1,0 +1,42 @@
+# --- Secrets & local config ---
+.env
+.env.*
+!.env.example
+cookies.txt
+ig_cookies.txt
+
+# --- Job / media artifacts ---
+spike_results/
+data/
+jobs/
+*.mp4
+*.webm
+*.m4a
+*.mp3
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# --- Node (UI, if/when it lands) ---
+node_modules/
+.vite/
+npm-debug.log*
+yarn-error.log*
+
+# --- IDE / OS ---
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# --- Logs ---
+*.log

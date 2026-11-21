@@ -1,0 +1,24 @@
+# instagram2cookbook — local service stack (Phase 1 skeleton, docs/PLAN.md §4)
+#
+# The ASR (ScribeCrate), LLM (Ollama), and Nextcloud Cookbook services already
+# run on the NAS; this compose only builds/runs the importer app. All real
+# values (hosts, ports, credentials) come from `.env`.
+services:
+  app:
+    # TODO(Phase 1): add a Dockerfile (not in the current plan tree yet).
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: instagram2cookbook:local
+    container_name: ix-instagram2cookbook-app
+    env_file:
+      - .env
+    environment:
+      APP_HOST: "0.0.0.0"
+      APP_PORT: "8085"
+    ports:
+      - "${APP_PORT:-8085}:8085"
+    volumes:
+      # Job artifacts (source.mp4, thumbs) — keep on a NAS volume.
+      - "${DATA_DIR:-./data}:/data"
+    restart: unless-stopped
