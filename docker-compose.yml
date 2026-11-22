@@ -5,12 +5,11 @@
 # values (hosts, ports, credentials) come from `.env`.
 services:
   app:
-    # TODO(Phase 1): add a Dockerfile (not in the current plan tree yet).
     build:
       context: .
       dockerfile: Dockerfile
     image: instagram2cookbook:local
-    container_name: ix-instagram2cookbook-app
+    container_name: instagram2cookbook-app
     env_file:
       - .env
     environment:
