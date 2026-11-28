@@ -8,6 +8,7 @@
     <tr>
       <td>
         <code class="inline">{{ job.id[:8] }}</code>
+        {% if job.submitted_by %}<div class="by" title="Hinzugefügt von">👤 {{ job.submitted_by }}</div>{% endif %}
         {% set shortcode = job.shortcode %}
         {% if not shortcode %}
           {% set shortcode = job.url %}

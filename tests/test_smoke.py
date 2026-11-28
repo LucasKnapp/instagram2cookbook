@@ -64,13 +64,24 @@ def step_db() -> bool:
         from app import db
 
         db.init_db()
+        # contributor name is required — a blank one must be rejected
+        try:
+            db.create_job(
+                "https://www.instagram.com/reel/SMOKETEST/?comment_id=123",
+                shortcode="SMOKETEST",
+            )
+            record("db", False, "blank submitted_by was accepted")
+            return False
+        except ValueError:
+            pass
         job_id = db.create_job(
             "https://www.instagram.com/reel/SMOKETEST/?comment_id=123",
             shortcode="SMOKETEST",
+            submitted_by="Smoke Test",
         )
         db.update_job_status(job_id, "pending_review")
         job = db.get_job(job_id)
-        ok = job is not None and job["status"] == "pending_review"
+        ok = job is not None and job["status"] == "pending_review" and job.get("submitted_by") == "Smoke Test"
         record("db", ok, f"job {job_id[:8]}…" if job else "job vanished")
         return ok
     except Exception as exc:

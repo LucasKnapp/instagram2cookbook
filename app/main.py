@@ -192,51 +192,60 @@ async def _check_duplicate(url: str) -> dict | None:
     return await client.check_duplicate(url)
 
 
-async def _enqueue(url: str) -> str:
+async def _enqueue(url: str, submitted_by: str | None = None) -> str:
     """Create a queued job for ``url``.
 
-    Returns the new job id.
+    Returns the new job id. ``submitted_by`` is required — every recipe in
+    the Cookbook must be attributable to a contributor.
 
     Raises:
-        ValueError: If ``url`` is empty/blank.
+        ValueError: If ``url`` or ``submitted_by`` is empty/blank.
         _DuplicateError: If the URL is already in the Cookbook.
         CookbookError: If the duplicate check fails (Cookbook unreachable).
     """
     url = url.strip()
     if not url:
         raise ValueError("url must not be empty")
+    if not submitted_by or not str(submitted_by).strip():
+        raise ValueError("submitted_by must not be empty")
     duplicate = await _check_duplicate(url)
     if duplicate is not None:
         raise _DuplicateError(url, duplicate)
     shortcode = _extract_shortcode(url)
-    return db.create_job(url, shortcode=shortcode)
+    return db.create_job(url, shortcode=shortcode, submitted_by=str(submitted_by).strip())
 
 
-async def _read_url_payload(request: Request) -> tuple[str | None, str | None]:
-    """Extract ``url`` from a JSON or form-data request body.
+async def _read_url_payload(request: Request) -> tuple[str | None, str | None, str | None]:
+    """Extract ``url`` and ``submitted_by`` from a JSON or form-data request body.
 
-    Returns ``(url, error)`` — ``url`` is None when ``error`` is set.
+    Returns ``(url, submitted_by, error)`` — ``url`` and ``submitted_by`` are
+    None when ``error`` is set. ``submitted_by`` may be None (the caller
+    reports a clear error).
     """
     content_type = request.headers.get("content-type", "")
     if "application/json" in content_type:
         try:
             data = await request.json()
         except Exception:
-            return None, "invalid JSON body"
+            return None, None, "invalid JSON body"
         if not isinstance(data, dict):
-            return None, "JSON body must be an object with a 'url' key"
+            return None, None, "JSON body must be an object with a 'url' key"
         url = data.get("url")
         if not isinstance(url, str) or not url.strip():
-            return None, "missing or empty 'url'"
-        return url.strip(), None
+            return None, None, "missing or empty 'url'"
+        name = data.get("submitted_by")
+        name = name.strip() if isinstance(name, str) else None
+        return url.strip(), name or None, None
     try:
         form = await request.form()
     except Exception:
-        return None, "invalid form data"
+        return None, None, "invalid form data"
     url = form.get("url")
     if not isinstance(url, str) or not url.strip():
-        return None, "missing or empty 'url'"
-    return url.strip(), None
+        return None, None, "missing or empty 'url'"
+    name = form.get("submitted_by")
+    name = name.strip() if isinstance(name, str) else None
+    return url.strip(), name or None, None
 
 
 # ---------------------------------------------------------------------------
@@ -379,6 +388,7 @@ async def review(request: Request, job_id: str):
         "review.html",
         {
             "job": job,
+            "submitted_by": (job.get("submitted_by") or "").strip() or None,
             "recipe": recipe,
             "crop_data": crop_data,
             "comment_id": comment_id,
@@ -411,8 +421,15 @@ async def api_queue(request: Request):
     fragment + flash event). Success redirects to ``/`` (form) or returns
     JSON/HTMX fragment.
     """
-    url, error = await _read_url_payload(request)
+    url, submitted_by, error = await _read_url_payload(request)
     if error is not None:
+        if _is_htmx(request):
+            return _htmx_feedback(request, error, "error")
+        if _wants_json(request):
+            return JSONResponse({"detail": error}, status_code=400)
+        return RedirectResponse(f"/?error={quote(error)}", status_code=303)
+    if not submitted_by:
+        error = "missing or empty 'submitted_by'"
         if _is_htmx(request):
             return _htmx_feedback(request, error, "error")
         if _wants_json(request):
@@ -420,7 +437,7 @@ async def api_queue(request: Request):
         return RedirectResponse(f"/?error={quote(error)}", status_code=303)
 
     try:
-        job_id = await _enqueue(url)
+        job_id = await _enqueue(url, submitted_by)
     except _DuplicateError as exc:
         message = f"Already in the Cookbook: {exc.recipe.get('name', '?')}"
         if _is_htmx(request):
@@ -838,7 +855,7 @@ async def share(request: Request):
             status_code=400,
         )
     try:
-        await _enqueue(url.strip())
+        await _enqueue(url.strip(), request.query_params.get("name") or "")
     except _DuplicateError as exc:
         return RedirectResponse(f"/?duplicate={quote(exc.url)}", status_code=303)
     except CookbookError as exc:
@@ -968,6 +985,7 @@ async def api_commit(job_id: str, request: Request):
     # The source URL is the job's own URL — never trust the client to send it.
     if job.get("url"):
         recipe["url"] = job.get("url")
+
 
     # ---- Thumbnail ----
     thumbnail_path = job.get("thumbnail_path")

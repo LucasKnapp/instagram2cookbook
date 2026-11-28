@@ -56,6 +56,7 @@ def init_db() -> None:
                 video_path TEXT,
                 thumbnail_path TEXT,
                 timeout_seconds INTEGER,
+                submitted_by TEXT,
                 crop_json TEXT,
                 evidence_json TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -71,18 +72,26 @@ def init_db() -> None:
             conn.execute("ALTER TABLE jobs ADD COLUMN crop_json TEXT")
         if "evidence_json" not in cols:
             conn.execute("ALTER TABLE jobs ADD COLUMN evidence_json TEXT")
+        if "submitted_by" not in cols:
+            conn.execute("ALTER TABLE jobs ADD COLUMN submitted_by TEXT")
 
 
-def create_job(url: str, shortcode: str | None = None) -> str:
-    """Create a new job in the `queued` state and return its id."""
+def create_job(url: str, shortcode: str | None = None, submitted_by: str | None = None) -> str:
+    """Create a new job in the `queued` state and return its id.
+
+    ``submitted_by`` (the person adding the recipe) is required — every recipe
+    in the Cookbook must be attributable to a contributor.
+    """
     if not url or not url.strip():
         raise ValueError("url must not be empty")
+    if not submitted_by or not str(submitted_by).strip():
+        raise ValueError("submitted_by must not be empty")
 
     job_id = str(uuid.uuid4())
     with sqlite3.connect(_db_path()) as conn:
         conn.execute(
-            "INSERT INTO jobs (id, url, shortcode, status) VALUES (?, ?, ?, 'queued')",
-            (job_id, url, shortcode),
+            "INSERT INTO jobs (id, url, shortcode, status, submitted_by) VALUES (?, ?, ?, 'queued', ?)",
+            (job_id, url, shortcode, str(submitted_by).strip()),
         )
     return job_id
 

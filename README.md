@@ -83,9 +83,12 @@ All settings come from `.env` (see `.env.example` for the full template):
 
 ## Usage
 
-- **Dashboard** (`/`): paste a reel URL, hit Enter — the job goes into the
-  queue. Status updates automatically every 3 s (queue → scraping →
-  transcribing → extracting → pending review).
+- **Dashboard** (`/`): paste a reel URL **and your name**, hit Enter — the
+  job goes into the queue. The name is required and recorded on the job;
+  it is shown in the dashboard and review page so you can tell your own
+  recipes from your friends'. Status updates
+  automatically every 3 s (queue → scraping → transcribing → extracting →
+  pending review).
 - **Review** (`/review/<job_id>`): inspect the evidence — caption, comments,
   transcript, comment count, uploader comments — pick a thumbnail frame (with
   an optional crop; auto-saved), edit the recipe, and paste the pinned comment.

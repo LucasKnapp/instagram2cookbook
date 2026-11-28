@@ -10,6 +10,7 @@
 <form class="add-url" method="post" action="/api/queue"
       hx-post="/api/queue" hx-target="#jobs-table" hx-swap="innerHTML">
   <input type="url" name="url" id="url-input" placeholder="Instagram Reel URL …" required autocomplete="off">
+  <input type="text" name="submitted_by" placeholder="Ihr Name …" required autocomplete="name" maxlength="80" title="Name des Einreichenden — wird dem Rezept zugeordnet">
   <button type="submit">Hinzufügen</button>
 </form>
 

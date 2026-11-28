@@ -5,7 +5,7 @@
 
 {% block content %}
 <h1><a href="/" style="color:inherit;text-decoration:none">← Dashboard</a></h1>
-<p class="note">Job <code class="inline">{{ job.id }}</code> · <a href="{{ job.url }}" target="_blank" rel="noopener">{{ job.url }}</a>{% if comment_count is not none %} · <span title="Gesamtzahl der Kommentare (alle Seiten)">💬 {{ comment_count }} Kommentare</span>{% endif %}</p>
+<p class="note">Job <code class="inline">{{ job.id }}</code> · <a href="{{ job.url }}" target="_blank" rel="noopener">{{ job.url }}</a>{% if submitted_by %} · 👤 Hinzugefügt von: <strong>{{ submitted_by }}</strong>{% endif %}{% if comment_count is not none %} · <span title="Gesamtzahl der Kommentare (alle Seiten)">💬 {{ comment_count }} Kommentare</span>{% endif %}</p>
 
 <div class="review-grid">
   <!-- Left: video + thumbnail -->
