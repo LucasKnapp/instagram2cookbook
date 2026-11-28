@@ -95,6 +95,41 @@ All settings come from `.env` (see `.env.example` for the full template):
   Cookbook, uploads `full.jpg` and `source.mp4`, and reindexes. You can edit
   the recipe in the review page before committing.
 
+## Deploy to TrueNAS
+
+The app is published as a pre-built image (no build needed on the NAS).
+
+1. **Image** — a GitHub Actions workflow builds `Dockerfile` and pushes it to
+   GitHub Container Registry on every push to `main`:
+   `ghcr.io/<your-owner>/instagram2cookbook:latest`
+   (and a `:<commit-sha>` tag per push). Pull it from TrueNAS or the command
+   line — no build step on the NAS.
+2. **Run it** — in the TrueNAS Docker app, create a **container** (not a
+   compose stack):
+   - **Name:** `instagram2cookbook`
+   - **Image:** `ghcr.io/<your-owner>/instagram2cookbook:latest`
+   - **Port:** publish `8085` on the LAN (e.g. `192.168.x.x:8085:8085` or
+     `0.0.0.0:8085:8085`) — never WAN
+   - **Volume:** a persistent NAS path → `/data` (job artifacts + `app.db`)
+   - **Restart:** `unless-stopped`
+3. **Configuration via environment variables** — the container reads the same
+   `.env` settings as the local dev setup, but you pass them in the container's
+   **Environment** section (no `.env` file needed). Required:
+   - `APP_PUBLIC_URL` — e.g. `http://<nas-host>:8085`
+   - `ASR_BASE_URL` / `ASR_MODEL` / `ASR_API_KEY`
+   - `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY`
+   - `COOKBOOK_BASE_URL` / `COOKBOOK_USER` / `COOKBOOK_APP_PASSWORD`
+   - `IG_COOKIES` — only if you use the uploader-comment detection (mount the
+     cookie file read-only into the container and point to its path)
+   - `DATA_DIR=/data` — set this explicitly (the image default is `./data`,
+     which is not the mounted volume)
+4. **Network:** LAN-only, behind your reverse proxy (e.g. Nginx Proxy Manager
+   with an IP-based access list — see Network / deployment below).
+
+Note: the `docker-compose.yml` in this repo is for **local development**
+(build from source, reads `.env`). The deployed container uses the published
+image and UI-provided environment variables instead.
+
 ## Network / deployment
 
 The app intentionally ships **without authentication** — it is meant to live on

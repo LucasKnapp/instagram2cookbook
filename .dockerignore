@@ -1,0 +1,33 @@
+# Never ship secrets or private data into the image
+.env
+.env.*
+!.env.example
+cookies.txt
+ig_cookies.txt
+data/
+jobs/
+*.mp4
+*.webm
+*.m4a
+*.mp3
+
+# Private working docs — not part of the app
+prompts/
+reports/
+tests/urls.txt
+
+# Repo internals
+.git/
+.github/
+.gitignore
+.gitattributes
+Dockerfile
+docker-compose.yml
+*.log
+
+# Not needed at runtime
+tests/
+**/__pycache__/
+**/*.pyc
+.venv/
+venv/
