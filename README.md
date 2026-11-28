@@ -3,64 +3,148 @@
 Self-hosted service that turns an Instagram Reel/Post URL into a clean,
 **idiomatic German recipe** in **Nextcloud Cookbook** — extracting the recipe
 from captions, comments, or spoken audio, localizing it to metric units, and
-archiving the source video so the recipe survives even if the reel is deleted.
+archiving the original video alongside the recipe so it survives even if the
+reel is deleted.
 
-**Status:** pipeline spike validated (see `docs/FINDINGS_PipelineSpike.md`);
-application build is Phase 1 (see `docs/PLAN.md`).
+**Status:** app fully built and validated (SQLite queue, ASR transcription, German
+LLM extraction, human review gate, Nextcloud commit).
 
 ## How it works
 
-1. Paste a Reel URL (or a shared `?comment_id=…` link) in the Web UI.
+1. You paste a Reel URL (or a shared `?comment_id=…` link) into the web UI.
 2. `yt-dlp` harvests the MP4, caption, and top comments; any linked
    `schema.org/Recipe` JSON-LD is used as a shortcut.
-3. Whisper (ScribeCrate) transcribes the audio; a single Qwen (Ollama) call
-   extracts and translates to German with `stated` / `missing` provenance.
-4. A review UI lets you pick a thumbnail frame, fill `missing` quantities
-   (optionally via bounded SearXNG), and paste a pinned comment.
-5. The recipe + thumbnail + `source.mp4` are committed to Nextcloud Cookbook
-   via its REST API.
+3. Whisper (ScribeCrate / whisper-server) transcribes the audio; a single
+   LLM call extracts and translates to German with `stated` / `missing`
+   provenance and metric unit conversion.
+4. A review UI lets you check the evidence (caption, comments, transcript,
+   comment count, uploader comments), pick a thumbnail frame (with an optional
+   crop), paste the pinned comment, edit the recipe, and then commit.
+5. The recipe + `full.jpg` + `source.mp4` are committed to Nextcloud Cookbook
+   via its REST API and reindexed.
 
-Full flow: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
-Design & roadmap: [`docs/PLAN.md`](docs/PLAN.md)
+## Requirements
+
+- A host/NAS running (all typically LAN/WireGuard-only):
+  - **ScribeCrate** / `hwdsl2/whisper-server` — ASR (OpenAI-compatible, CPU mode)
+  - **Ollama** or any OpenAI-compatible API — LLM (extraction + German translation)
+  - **Nextcloud** with the **Cookbook** app (REST API v1)
+- **Docker** with **Compose** (or a Python 3.11+ venv if you prefer to run without Docker)
+- **ffmpeg** on the host running the app (installed in the image)
+- The app itself is LAN-only and has no built-in auth — put it behind a reverse
+  proxy (see below).
+
+## Install
+
+```bash
+# 1. Clone
+git clone <your-repo-url>
+cd instagram2cookbook
+
+# 2. Configure
+cp .env.example .env
+#    Edit .env: fill in ASR/LLM/Nextcloud hosts + credentials.
+#    .env is gitignored — never commit it.
+
+# 3. Build & run
+docker compose up --build -d
+
+# 4. Smoke test (optional, safe — touches no live services by default)
+python tests/test_smoke.py
+#    With live checks (ASR ping, one tiny LLM prompt, Cookbook GET):
+#    python tests/test_smoke.py --full
+```
+
+Open the dashboard at the URL from `.env` (`APP_PUBLIC_URL`), e.g.
+`http://<nas-host>:8085`.
+
+Without Docker:
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --host 0.0.0.0 --port 8085
+```
+
+## Configuration
+
+All settings come from `.env` (see `.env.example` for the full template):
+
+| Variable | Purpose |
+|---|---|
+| `APP_PUBLIC_URL` | Public base URL of this app (used for thumbnail URLs in the Cookbook payload) |
+| `DATA_DIR` | Where `app.db`, `source.mp4` and thumbnails live (keep on a persistent volume) |
+| `ASR_BASE_URL` / `ASR_MODEL` / `ASR_API_KEY` | OpenAI-compatible ASR endpoint (e.g. `http://<nas-host>:9000/v1`) |
+| `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | OpenAI-compatible endpoint, e.g. Ollama at `http://<nas-host>:11434/v1` or a cloud API. Base URL is normalized (`/v1/chat/completions` is appended) |
+| `COOKBOOK_BASE_URL` | `https://<nextcloud-host>/index.php/apps/cookbook/api/v1` |
+| `COOKBOOK_USER` / `COOKBOOK_APP_PASSWORD` | Nextcloud username + **app password** (Settings → Security → Devices & sessions) |
+| `IG_COOKIES` | Optional netscape cookie file for uploader-comment detection (gitignored; use a burner account) |
+| `SEARXNG_BASE_URL` | Optional bounded web fill (future, not implemented yet) |
+
+## Usage
+
+- **Dashboard** (`/`): paste a reel URL, hit Enter — the job goes into the
+  queue. Status updates automatically every 3 s (queue → scraping →
+  transcribing → extracting → pending review).
+- **Review** (`/review/<job_id>`): inspect the evidence — caption, comments,
+  transcript, comment count, uploader comments — pick a thumbnail frame (with
+  an optional crop; auto-saved), edit the recipe, and paste the pinned comment.
+  The `?comment_id=…` from a mobile share link is detected and shown on the
+  page.
+- **Commit** (button on the review page): creates the recipe in Nextcloud
+  Cookbook, uploads `full.jpg` and `source.mp4`, and reindexes. You can edit
+  the recipe in the review page before committing.
+
+## Network / deployment
+
+The app intentionally ships **without authentication** — it is meant to live on
+a trusted LAN. To make it work for friends on iOS and Android without
+installing anything:
+
+- Do **not** port-forward the app to the internet.
+- Put it behind a reverse proxy (e.g. Nginx Proxy Manager) with an **IP-based
+  access list** containing only your home subnets. LAN requests then pass
+  with no login dialog; everything from outside is denied.
+- No PWA, no share target — the mobile flow is paste-URL (or share to a
+  browser and paste), which works on any device.
 
 ## Repository layout
 
 ```text
 .
-├── docs/
-│   ├── PLAN.md                    # Source of truth, phases & roadmap
-│   ├── ARCHITECTURE.md            # End-to-end flow (Mermaid)
-│   ├── FINDINGS_PipelineSpike.md  # Empirical benchmarks
-│   └── SETUP_AND_API.md           # Service configs + Cookbook API contract
-├── app/                           # FastAPI service (Phase 1)
-│   ├── main.py  scraper.py  asr.py  llm.py  web_fill.py  media.py  cookbook_client.py
-│   └── templates/                 # Review UI (Phase 2)
-├── tests/                         # Ground-truth URLs + smoke runner
-├── docker-compose.yml
-├── .env.example                   # Copy to .env and fill in
+├── app/                     # FastAPI service
+│   ├── main.py              # routes + review page rendering
+│   ├── queue.py             # SQLite background worker / pipeline orchestrator
+│   ├── config.py            # settings from env
+│   ├── db.py                # jobs table (SQLite)
+│   ├── scraper.py           # yt-dlp harvest + JSON-LD parser
+│   ├── asr.py               # ASR client (ScribeCrate / whisper-server)
+│   ├── llm.py               # recipe extraction + German localization
+│   ├── media.py             # ffmpeg frame extraction / crop
+│   ├── cookbook_client.py   # Nextcloud REST + WebDAV
+│   └── templates/           # Jinja2 + HTMX (dashboard, review)
+├── tests/
+│   └── test_smoke.py        # standalone smoke test (safe local checks + --full)
+├── docker-compose.yml       # container definition (LAN-only, no auth)
+├── Dockerfile               # image (Python 3.12 slim + ffmpeg)
+├── .env.example             # configuration template (safe to commit)
 └── README.md
 ```
 
-## Requirements
-
-- A NAS (or host) running: **ScribeCrate** / `hwdsl2/whisper-server` (ASR),
-  **Ollama** (LLM), and **Nextcloud** with the Cookbook app.
-- These services are typically **LAN/WireGuard-only** — the importer talks to
-  them over your internal network.
-
-## Getting started
-
-```bash
-cp .env.example .env    # then fill in your internal hosts + credentials
-docker compose up --build
-```
-
-See `docs/SETUP_AND_API.md` for the full service configuration and the
-Nextcloud Cookbook REST API contract.
-
 ## Security notes
 
-- All credentials live in `.env` (gitignored). **Never commit it.**
-- Ollama has no built-in auth — keep it LAN/WireGuard-only and out of WAN.
-- The optional burner-Instagram `cookies.txt` is gitignored; note that
-  automated scraping with a real account is an IG ToS/account risk.
+- All credentials live in `.env` / `cookies.txt` (gitignored). They are never
+  committed and never printed.
+- The app is **not** designed to be reachable from the internet — keep it on a
+  trusted network (see Network / deployment).
+- Automated scraping with a real Instagram account is an account-ToS risk;
+  keep it to a burner/test account.
+- `data/` (job artifacts and the SQLite database) is gitignored — treat it as
+  private storage.
+
+## Roadmap / open items
+
+- HTTPS / domain setup via Nginx Proxy Manager (LAN-only, IP-based access list — see the
+  Network / deployment section).
+- Bounded web fill (SearXNG) — future, optional.
+- Smoke test (`tests/test_smoke.py`) — implemented and passing.

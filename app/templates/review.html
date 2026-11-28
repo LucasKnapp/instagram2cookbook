@@ -1,0 +1,546 @@
+{% extends "base.html" %}
+{% block title %}Review {{ job.id[:8] }} — Instagram to Cookbook{% endblock %}
+
+{% set ingredients = recipe.get('recipeIngredient') or [] %}
+
+{% block content %}
+<h1><a href="/" style="color:inherit;text-decoration:none">← Dashboard</a></h1>
+<p class="note">Job <code class="inline">{{ job.id }}</code> · <a href="{{ job.url }}" target="_blank" rel="noopener">{{ job.url }}</a>{% if comment_count is not none %} · <span title="Gesamtzahl der Kommentare (alle Seiten)">💬 {{ comment_count }} Kommentare</span>{% endif %}</p>
+
+<div class="review-grid">
+  <!-- Left: video + thumbnail -->
+  <section>
+    <h2>Video</h2>
+    <div class="video-wrap">
+      <video class="reel" id="video" controls preload="metadata" src="/jobs/{{ job.id }}/video"></video>
+      <div class="crop-overlay" id="crop-overlay" hidden></div>
+    </div>
+
+    <div class="crop-controls" id="crop-controls">
+      <label class="crop-toggle"><input type="checkbox" id="crop-enabled" {% if crop_data %}checked{% endif %}> Bild ausschneiden</label>
+      <select id="crop-ratio" aria-label="Seitenverhältnis">
+        <option value="1.333" {% if crop_data and crop_data.ratio|round(3) == 1.333 %}checked{% elif not crop_data %}checked{% endif %}>4:3 (Landscape)</option>
+        <option value="1.778" {% if crop_data and crop_data.ratio|round(3) == 1.778 %}checked{% endif %}>16:9</option>
+        <option value="1.5" {% if crop_data and crop_data.ratio|round(3) == 1.5 %}checked{% endif %}>3:2</option>
+        <option value="1.0" {% if crop_data and crop_data.ratio|round(3) == 1.0 %}checked{% endif %}>1:1 (Quadrat)</option>
+      </select>
+      <label for="crop-y">Position</label>
+      <input type="range" id="crop-y" min="0" max="100" value="{{ (crop_data.y * 100)|round(0) if crop_data else 50 }}" aria-label="Ausschnitt-Position">
+      <span class="note" id="crop-y-label">Mitte</span>
+    </div>
+    <p class="note" id="crop-hint" {% if not crop_data %}hidden{% endif %}>Bereich im Video markiert. Der Ausschnitt wird automatisch gespeichert — „In Nextcloud Cookbook speichern" verwendet direkt den aktuellen Ausschnitt. <span id="crop-save-msg"></span></p>
+
+    <div class="frame-bar">
+      <button class="btn-sm" id="frame-back" title="Ein Bild zurück (≈1/30 s)">−1 Bild</button>
+      <input type="range" id="frame-slider" min="0" max="1" step="0.033" value="0" aria-label="Frame-Zeit">
+      <span class="time-now" id="frame-now">0:00.0</span>
+      <button class="btn-sm" id="frame-fwd" title="Ein Bild vor (≈1/30 s)">+1 Bild</button>
+    </div>
+
+    <div style="display:flex;gap:.6rem;align-items:center;margin-top:.8rem;flex-wrap:wrap">
+      <button class="btn-sm" id="pick-frame">Aktuellen Frame als Titelbild wählen</button>
+      <span class="note" id="frame-msg"></span>
+    </div>
+
+    <div class="thumb-frame">
+      <div class="thumb-label">Titelbild</div>
+      {% if job.thumbnail_path %}
+      <img id="thumb-preview" src="/jobs/{{ job.id }}/thumb.jpg" alt="Thumbnail">
+      {% else %}
+      <div id="thumb-preview" class="empty">Kein Titelbild — Frame wählen</div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Right: editable recipe form -->
+  <section>
+    <h2>Rezept bearbeiten</h2>
+    <form id="recipe-form" autocomplete="off">
+      <label class="fld" for="f-name">Titel</label>
+      <input type="text" id="f-name" value="{{ recipe.get('name', '') }}">
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem">
+        <div>
+          <label class="fld" for="f-yield">Menge</label>
+          <input type="text" id="f-yield" value="{{ recipe.get('recipeYield', '') }}" placeholder="z. B. 4 Portionen">
+        </div>
+        <div>
+          <label class="fld" for="f-prep">Zubereitungszeit</label>
+          <input type="text" id="f-prep" value="{{ recipe.get('prepTime', '') }}" placeholder="PT15M">
+          <div class="time-human" id="prep-human"></div>
+        </div>
+      </div>
+      <div class="pinned-comment-box">
+        <label class="fld" for="pinned-comment">Pinned Comment (optional)</label>
+        {% if comment_id %}
+        <p class="note" style="color:var(--muted)">📌 Kommentar-Link erkannt — Kommentar-ID <code class="inline">{{ comment_id }}</code>. Instagram liefert den Kommentar nicht über die öffentliche API automatisch — füge ihn bitte manuell ein oder prüfe ihn im Original.</p>
+        {% endif %}
+        {% if has_evidence %}
+        {% if comment_count is not none and comment_count >= 50 %}
+        <p class="note" style="color:var(--warn-text,inherit);font-weight:600">💬 Viele Kommentare ({{ comment_count }}) — Rezept steht oft im Pinned Comment; prüfe ihn hier manuell.</p>
+        {% endif %}
+        {% if uploader_comments %}
+        <div class="uploader-comments">
+          <p class="note" style="margin-bottom:.3rem">Kommentare von {{ uploader_name or "Uploaderin/Uploader" }} gefunden ({{ uploader_comments|length }}):</p>
+          {% for c in uploader_comments %}
+          <div class="uploader-comment">
+            <p class="note" style="margin:0 0 .3rem">{{ c }}</p>
+            <button type="button" class="btn-sm" data-uploader-comment="{{ loop.index0 }}">Als Pinned Comment übernehmen</button>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <textarea id="pinned-comment" rows="3" placeholder="Pinne den Kommentar aus dem Video hier ein (z. B. mit der Rezept-Quelle oder Zutatenliste) …">{{ pinned_comment if pinned_comment else (uploader_comments[0] if uploader_comments else '') }}</textarea>
+        <div class="btn-row" style="margin-top:.4rem;flex-wrap:wrap;gap:.5rem;align-items:center">
+          <button type="button" class="btn-sm" id="reextract-btn">Mit Kommentar neu extrahieren</button>
+          <span class="note" id="reextract-msg"></span>
+        </div>
+        <p class="note">Der Kommentar ist oft die einzige Quelle für das eigentliche Rezept. Er wird zusätzlich zur Caption/dem Transkript an das LLM gegeben — <strong>deine manuellen Eingaben gehen verloren</strong>.</p>
+        {% else %}
+        <p class="note">Keine Extraktionsdaten gespeichert (Job älter als diese Funktion) — hier lässt sich nichts neu extrahieren. Nutze stattdessen »Neu analysieren« unten.</p>
+        {% endif %}
+      </div>
+
+      <label class="fld" for="f-cook">Garzeit</label>
+      <input type="text" id="f-cook" value="{{ recipe.get('cookTime', '') }}" placeholder="PT30M">
+      <div class="time-human" id="cook-human"></div>
+
+      <label class="fld">Zutaten</label>
+      <table class="ingredients" id="ingredients-table">
+        <thead>
+          <tr><th>Menge</th><th>Einheit</th><th>Zutat</th><th>Quelle</th><th></th></tr>
+        </thead>
+        <tbody id="ingredients-body">
+          {% for ing in ingredients %}
+          <tr>
+            <td class="col-amt"><input type="text" inputmode="decimal" class="ing-amount" value="{{ ing.get('amount') if ing.get('amount') is not none else '' }}"></td>
+            <td class="col-unit"><input type="text" class="ing-unit" value="{{ ing.get('unit') or '' }}" placeholder="g"></td>
+            <td class="col-name"><input type="text" class="ing-name" value="{{ ing.get('name') or '' }}" placeholder="Zutat"></td>
+            <td>
+              {% set prov = (ing.get('provenance') or 'unknown')|lower %}
+              {% set cls = {'stated': 'prov-stated', 'missing': 'prov-missing', 'from_web': 'prov-from_web'}.get(prov, 'prov-unknown') %}
+              <span class="prov {{ cls }}" title="{{ prov }}">{{ prov }}</span>
+            </td>
+            <td><button type="button" class="btn-sm danger ing-remove" title="Entfernen">×</button></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <button type="button" class="btn-sm" id="add-ingredient" style="margin-top:.5rem">+ Zutat hinzufügen</button>
+
+      <label class="fld" for="f-instructions">Zubereitungsschritte (eine Zeile pro Schritt)</label>
+      <textarea id="f-instructions" rows="8">{{ recipe.get('recipeInstructions', []) | join('\n') }}</textarea>
+
+      <details class="advanced">
+        <summary>Zusatzkontext / Pinned Comment</summary>
+        <p class="note" style="margin:.5rem 0">
+          Link: <code class="inline">{{ job.url }}</code><br>
+          Status: <code class="inline">{{ job.status }}</code> · Erstellt: <code class="inline">{{ job.created_at }}</code>
+        </p>
+        <button type="button" class="btn-sm" id="reanalyze-btn" hx-post="/api/jobs/{{ job.id }}/reanalyze" hx-swap="none" hx-confirm="Volle erneute Analyse starten? (Scrape → Transkript → Extraktion, überschreibt das aktuelle Rezept)">Neu analysieren (vollständig)</button>
+        <p class="note" style="margin-top:.4rem">Startet die komplette Pipeline erneut und überschreibt das aktuelle Rezept. Status wird auf »queued« zurückgesetzt.</p>
+      </details>
+
+      <div class="btn-row">
+        <button type="submit" class="primary">In Nextcloud Cookbook Speichern</button>
+        <a class="ghost btn-sm" href="/">Zurück zum Dashboard</a>
+      </div>
+      <pre id="commit-result" hidden></pre>
+    </form>
+  </section>
+</div>
+
+<script>
+(function () {
+  const jobId = '{{ job.id }}';
+  const storedCrop = {{ crop_data | tojson if crop_data else 'null' }};
+  const video = document.getElementById('video');
+  const pickBtn = document.getElementById('pick-frame');
+  const frameMsg = document.getElementById('frame-msg');
+  const frameSlider = document.getElementById('frame-slider');
+  const frameNow = document.getElementById('frame-now');
+  const frameBack = document.getElementById('frame-back');
+  const frameFwd = document.getElementById('frame-fwd');
+  const FRAME_STEP = 1 / 30; // ~1 frame at 30 fps
+
+  function fmtTime(s) {
+    if (!isFinite(s)) return '0:00.0';
+    s = Math.max(0, s);
+    const m = Math.floor(s / 60);
+    const sec = s - m * 60;
+    return m + ':' + (sec < 10 ? '0' : '') + sec.toFixed(1);
+  }
+
+  function syncFrameUI() {
+    if (!video || !isFinite(video.currentTime)) return;
+    const max = isFinite(video.duration) ? video.duration : 0;
+    if (frameSlider) {
+      frameSlider.max = max || 1;
+      frameSlider.value = Math.min(video.currentTime, max || video.currentTime);
+    }
+    if (frameNow) frameNow.textContent = fmtTime(video.currentTime);
+  }
+
+  if (video) {
+    video.addEventListener('loadedmetadata', syncFrameUI);
+    video.addEventListener('timeupdate', syncFrameUI);
+    syncFrameUI();
+  }
+  if (frameSlider && video) {
+    frameSlider.addEventListener('input', () => { video.currentTime = parseFloat(frameSlider.value) || 0; });
+  }
+  if (frameBack && video) {
+    frameBack.addEventListener('click', () => {
+      video.currentTime = Math.max(0, video.currentTime - FRAME_STEP);
+      syncFrameUI();
+    });
+  }
+  if (frameFwd && video) {
+    frameFwd.addEventListener('click', () => {
+      const max = isFinite(video.duration) ? video.duration : video.currentTime + FRAME_STEP;
+      video.currentTime = Math.min(max, video.currentTime + FRAME_STEP);
+      syncFrameUI();
+    });
+  }
+
+  // ---- Human-readable ISO 8601 duration hints ----
+  function formatDuration(iso) {
+    const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec((iso || '').trim());
+    if (!m) return '';
+    const hours = parseInt(m[1] || '0', 10);
+    const mins = parseInt(m[2] || '0', 10);
+    const secs = parseInt(m[3] || '0', 10);
+    if (!hours && !mins && !secs) return '';
+    const parts = [];
+    if (hours) parts.push(hours + ' Std');
+    if (mins) parts.push(mins + ' Min');
+    if (secs) parts.push(secs + ' s');
+    return parts.join(' ');
+  }
+  function bindTimeHint(inputId, hintId) {
+    const inp = document.getElementById(inputId);
+    const hint = document.getElementById(hintId);
+    if (!inp || !hint) return;
+    const update = () => {
+      const text = formatDuration(inp.value);
+      hint.textContent = text ? '= ' + text : '';
+    };
+    inp.addEventListener('input', update);
+    update();
+  }
+  bindTimeHint('f-prep', 'prep-human');
+  bindTimeHint('f-cook', 'cook-human');
+
+  // ---- Optional crop (horizontal band over the frame) ----
+  const cropEnabled = document.getElementById('crop-enabled');
+  const cropRatio = document.getElementById('crop-ratio');
+  const cropY = document.getElementById('crop-y');
+  const cropYLabel = document.getElementById('crop-y-label');
+  const cropOverlay = document.getElementById('crop-overlay');
+  const cropHint = document.getElementById('crop-hint');
+
+  // Initialize from the stored crop (rendered into the markup).
+  if (storedCrop) {
+    if (storedCrop.ratio) cropRatio.value = String(storedCrop.ratio);
+    if (storedCrop.y !== undefined && storedCrop.y !== null) cropY.value = Math.round(storedCrop.y * 100);
+  }
+
+  function cropState() {
+    if (!cropEnabled || !cropEnabled.checked) return null;
+    const ratio = parseFloat(cropRatio.value);
+    const y = (parseFloat(cropY.value) || 0) / 100;
+    if (!isFinite(ratio) || ratio < 0.25 || ratio > 4.0) return null;
+    if (!isFinite(y) || y < 0 || y > 1) return null;
+    return { ratio: ratio, y: y };
+  }
+
+  function cropLabel(y) {
+    if (y <= 0.05) return 'oben';
+    if (y >= 0.95) return 'unten';
+    if (y <= 0.3) return 'oben';
+    if (y >= 0.7) return 'unten';
+    return 'Mitte';
+  }
+
+  function updateCropOverlay() {
+    if (!cropOverlay) return;
+    if (!cropEnabled || !cropEnabled.checked) {
+      cropOverlay.hidden = true;
+      if (cropHint) cropHint.hidden = true;
+      return;
+    }
+    const crop = cropState();
+    if (!crop) { cropOverlay.hidden = true; return; }
+    if (!video) { cropOverlay.hidden = true; return; }
+    const rect = video.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+    if (!w || !h) { cropOverlay.hidden = true; return; }
+    const band = Math.min(h, w / crop.ratio);
+    const maxTop = Math.max(0, h - band);
+    const top = maxTop * crop.y;
+    cropOverlay.hidden = false;
+    cropOverlay.style.top = top + 'px';
+    cropOverlay.style.height = Math.max(0, band) + 'px';
+    if (cropYLabel) cropYLabel.textContent = cropLabel(crop.y);
+    if (cropHint) cropHint.hidden = false;
+  }
+
+  [cropEnabled, cropRatio, cropY].forEach((el) => {
+    if (el) el.addEventListener('input', updateCropOverlay);
+  });
+  if (video) {
+    video.addEventListener('loadedmetadata', updateCropOverlay);
+    window.addEventListener('resize', updateCropOverlay);
+  }
+  setTimeout(updateCropOverlay, 100);
+
+  // ---- Persist the crop immediately (debounced) so "Speichern" / Cookbook
+  // commit uses the current crop without needing a frame re-pick ----
+  const cropSaveMsg = document.getElementById('crop-save-msg');
+  const cropControls = document.getElementById('crop-controls');
+  let cropSaveTimer = null;
+
+  function updateCropPreview(src) {
+    const preview = document.getElementById('thumb-preview');
+    if (!preview) return;
+    if (preview.tagName !== 'IMG') {
+      const img = document.createElement('img');
+      img.id = 'thumb-preview'; img.src = src; img.alt = 'Thumbnail';
+      img.style.cssText = 'width:100%;max-width:340px;border-radius:10px;border:1px solid var(--card-border);display:block';
+      preview.replaceWith(img);
+      return;
+    }
+    preview.src = src; preview.alt = 'Thumbnail';
+  }
+
+  async function saveCrop() {
+    // Not pickable yet: only save once a frame was actually extracted
+    const preview = document.getElementById('thumb-preview');
+    if (!preview || (preview.tagName !== 'IMG' && preview.classList.contains('empty'))) {
+      if (cropSaveMsg) cropSaveMsg.textContent = 'Frame wählen';
+      return;
+    }
+    const crop = cropState();
+    if (!cropEnabled || !cropEnabled.checked) {
+      // Explicitly disabled — keep serving the raw frame.
+      try {
+        const res = await fetch('/api/jobs/' + jobId + '/crop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: false }),
+        });
+        const data = await res.json();
+        if (res.ok && data.src) updateCropPreview(data.src);
+        if (cropSaveMsg) cropSaveMsg.textContent = res.ok ? 'Gespeichert' : 'Fehler';
+      } catch (err) {
+        if (cropSaveMsg) cropSaveMsg.textContent = 'Fehler: ' + err;
+      }
+      return;
+    }
+    try {
+      const res = await fetch('/api/jobs/' + jobId + '/crop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ crop: crop }),
+      });
+      const data = await res.json();
+      if (res.ok && data.src) {
+        updateCropPreview(data.src);
+        if (cropSaveMsg) cropSaveMsg.textContent = 'Gespeichert';
+      } else {
+        if (cropSaveMsg) cropSaveMsg.textContent = 'Fehler: ' + (data.detail || res.statusText);
+      }
+    } catch (err) {
+      if (cropSaveMsg) cropSaveMsg.textContent = 'Fehler: ' + err;
+    }
+  }
+
+  function scheduleCropSave() {
+    updateCropOverlay();
+    if (cropSaveTimer) clearTimeout(cropSaveTimer);
+    cropSaveTimer = setTimeout(saveCrop, 450);
+  }
+  if (cropEnabled) cropEnabled.addEventListener('input', scheduleCropSave);
+  if (cropRatio) cropRatio.addEventListener('input', scheduleCropSave);
+  if (cropY) cropY.addEventListener('input', scheduleCropSave);
+
+  // ---- Frame picker: capture the current video frame ----
+  // Wait for the video to settle first: after a seek (slider / step buttons)
+  // currentTime is the *target* time before the frame is actually displayed.
+  // Picking at that moment would capture the wrong frame.
+  function waitForSettled() {
+    if (!video) return Promise.resolve();
+    const steps = [];
+    if (video.seeking) {
+      steps.push(new Promise((resolve) => {
+        const t = setTimeout(resolve, 4000);
+        video.addEventListener('seeked', () => { clearTimeout(t); resolve(); }, { once: true });
+      }));
+    }
+    if (video.readyState < 2 && !video.seeking) {
+      steps.push(new Promise((resolve) => {
+        const t = setTimeout(resolve, 4000);
+        video.addEventListener('canplay', () => { clearTimeout(t); resolve(); }, { once: true });
+      }));
+    }
+    return Promise.all(steps).then(() => new Promise((r) => requestAnimationFrame(r)));
+  }
+
+  pickBtn && pickBtn.addEventListener('click', async () => {
+    frameMsg.textContent = 'Frame wird gespeichert …';
+    try {
+      await waitForSettled();
+      const ts = video && isFinite(video.currentTime) ? video.currentTime : 0;
+      if (frameNow) frameNow.textContent = fmtTime(ts);
+      const crop = cropState();
+      const res = await fetch('/api/jobs/' + jobId + '/thumbnail', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ timestamp: ts, crop: crop }),
+      });
+      const data = await res.json();
+      if (!res.ok) { frameMsg.textContent = 'Fehler: ' + (data.detail || res.statusText); return; }
+      frameMsg.textContent = 'Frame bei ' + ts.toFixed(1) + 's gewählt';
+      const preview = document.getElementById('thumb-preview');
+      if (preview) {
+        // Reload the image; append a cache-buster.
+        const src = '/jobs/' + jobId + '/thumb.jpg?v=' + Date.now();
+        preview.src = src; preview.alt = 'Thumbnail';
+        if (preview.tagName !== 'IMG') {
+          const img = document.createElement('img');
+          img.id = 'thumb-preview'; img.src = src; img.alt = 'Thumbnail';
+          img.style.cssText = 'width:100%;max-width:340px;border-radius:10px;border:1px solid var(--card-border);display:block';
+          preview.replaceWith(img);
+        }
+      }
+    } catch (err) {
+      frameMsg.textContent = 'Fehler: ' + err;
+    }
+  });
+
+  // ---- Pinned comment re-extraction ----
+  const reextractBtn = document.getElementById('reextract-btn');
+  const reextractMsg = document.getElementById('reextract-msg');
+  const pinnedField = document.getElementById('pinned-comment');
+
+  // ---- Upload-comment quick-pick ----
+  document.querySelectorAll('[data-uploader-comment]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const uploads = {{ uploader_comments|tojson }};
+      const idx = parseInt(btn.getAttribute('data-uploader-comment'), 10);
+      const text = uploads[idx];
+      if (text !== undefined && pinnedField) {
+        pinnedField.value = text;
+        pinnedField.focus();
+        if (reextractMsg) reextractMsg.textContent = 'Übernommen — „Neu extrahieren" klicken, um neu zu extrahieren.';
+      }
+    });
+  });
+
+  if (reextractBtn && pinnedField) {
+    reextractBtn.addEventListener('click', async () => {
+      reextractMsg.textContent = 'Extrahiere mit Kommentar …';
+      reextractBtn.disabled = true;
+      try {
+        const res = await fetch('/api/jobs/' + jobId + '/extract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pinned_comment: pinnedField.value }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          reextractMsg.textContent = 'Fehler: ' + (data.detail || res.statusText);
+          reextractBtn.disabled = false;
+          return;
+        }
+        reextractMsg.textContent = 'Fertig — Seite wird neu geladen …';
+        setTimeout(() => window.location.reload(), 500);
+      } catch (err) {
+        reextractMsg.textContent = 'Fehler: ' + err;
+        reextractBtn.disabled = false;
+      }
+    });
+  }
+
+  // ---- Ingredients: remove / add ----
+  const body = document.getElementById('ingredients-body');
+  const tpl = () => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="col-amt"><input type="text" inputmode="decimal" class="ing-amount" placeholder="z. B. 0.5"></td>
+      <td class="col-unit"><input type="text" class="ing-unit" placeholder="g"></td>
+      <td class="col-name"><input type="text" class="ing-name" placeholder="Zutat"></td>
+      <td><span class="prov prov-unknown" title="unknown">neu</span></td>
+      <td><button type="button" class="btn-sm danger ing-remove" title="Entfernen">×</button></td>`;
+    return tr;
+  };
+  function bindRow(tr) {
+    tr.querySelector('.ing-remove').addEventListener('click', () => tr.remove());
+  }
+  body.querySelectorAll('tr').forEach(bindRow);
+  document.getElementById('add-ingredient').addEventListener('click', () => {
+    const tr = tpl();
+    body.appendChild(tr);
+    bindRow(tr);
+    tr.querySelector('.ing-name').focus();
+  });
+
+  // ---- Commit ----
+  const form = document.getElementById('recipe-form');
+  const result = document.getElementById('commit-result');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    result.hidden = false;
+    result.textContent = 'Speichern …';
+
+    const ingredients = Array.from(body.querySelectorAll('tr')).map((tr) => {
+      const amount = tr.querySelector('.ing-amount').value.trim();
+      const unit = tr.querySelector('.ing-unit').value.trim();
+      const name = tr.querySelector('.ing-name').value.trim();
+      if (!name && !amount && !unit) return null;
+      const prov = tr.querySelector('.prov');
+      return {
+        name: name,
+        amount: amount === '' ? null : Number(amount),
+        unit: unit || null,
+        provenance: prov ? prov.textContent.trim() : 'stated',
+        raw: [amount, unit, name].filter(Boolean).join(' '),
+      };
+    }).filter(Boolean);
+
+    const instructions = document.getElementById('f-instructions').value
+      .split('\n').map((s) => s.trim()).filter(Boolean);
+
+    const recipe = {
+      name: document.getElementById('f-name').value.trim(),
+      url: {{ job.url | tojson }},
+      recipeYield: document.getElementById('f-yield').value.trim(),
+      prepTime: document.getElementById('f-prep').value.trim(),
+      cookTime: document.getElementById('f-cook').value.trim(),
+      recipeIngredient: ingredients,
+      recipeInstructions: instructions,
+      description: {{ recipe.get('description', '') | tojson }},
+      recipeCategory: {{ recipe.get('recipeCategory', '') | tojson }},
+      keywords: {{ (recipe.get('keywords') or []) | tojson }},
+      needs_web_fill: {{ 'true' if recipe.get('needs_web_fill') else 'false' }},
+    };
+
+    try {
+      const res = await fetch('/api/jobs/' + jobId + '/commit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recipe: recipe }),
+      });
+      const data = await res.json();
+      result.textContent = JSON.stringify(data, null, 2);
+      if (res.ok && data.status === 'completed') {
+        setTimeout(() => { window.location.href = '/'; }, 900);
+      }
+    } catch (err) {
+      result.textContent = 'Fehler: ' + err;
+    }
+  });
+})();
+</script>
+{% endblock %}

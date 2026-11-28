@@ -1,4 +1,4 @@
-# instagram2cookbook — local service stack (Phase 1 skeleton, docs/PLAN.md §4)
+# instagram2cookbook — local service stack
 #
 # The ASR (ScribeCrate), LLM (Ollama), and Nextcloud Cookbook services already
 # run on the NAS; this compose only builds/runs the importer app. All real

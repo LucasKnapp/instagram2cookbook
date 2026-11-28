@@ -1,0 +1,49 @@
+{% if jobs %}
+<table class="jobs">
+  <thead>
+    <tr><th>Job</th><th>Status</th><th>Actions</th></tr>
+  </thead>
+  <tbody>
+    {% for job in jobs %}
+    <tr>
+      <td>
+        <code class="inline">{{ job.id[:8] }}</code>
+        {% set shortcode = job.shortcode %}
+        {% if not shortcode %}
+          {% set shortcode = job.url %}
+        {% endif %}
+        <a class="shortcode-link" href="{{ job.url }}" target="_blank" rel="noopener">{{ shortcode }}</a>
+        {% if job.status == 'failed' and job.error_message %}
+        <div class="err" title="{{ job.error_message }}">{{ job.error_message }}</div>
+        {% endif %}
+      </td>
+      <td>
+        <span class="badge badge-{{ job.status }}">{{ job.status }}</span>
+        {% if job.stage and job.stage.elapsed_fmt %}
+        <div class="stage">⏱ {{ job.stage.elapsed_fmt }}{% if job.stage.limit_fmt %} / {{ job.stage.limit_fmt }} Limit{% endif %}</div>
+        {% endif %}
+      </td>
+      <td>
+        <span class="actions">
+          {% if job.status == 'pending_review' %}
+          <a class="btn-sm review" href="/review/{{ job.id }}">Rezept Prüfen</a>
+          {% endif %}
+          {% if job.status == 'failed' %}
+          <button class="btn-sm" hx-post="/api/jobs/{{ job.id }}/retry" hx-swap="none" hx-confirm="Erneut versuchen? (längeres Zeitfenster)" title="Erneut versuchen">Wiederholen</button>
+          {% endif %}
+          {% if job.status == 'failed' and job.timeout_seconds %}
+          <form class="retry-form" hx-post="/api/jobs/{{ job.id }}/retry" hx-swap="none" style="display:inline">
+            <input type="number" name="timeout" class="retry-input" min="30" max="3600" step="10" value="{{ job.timeout_seconds }}" title="Abruf-Zeitfenster (Sekunden)">
+            <button type="submit" class="btn-sm" title="Erneut versuchen mit dem eigenen Zeitfenster">Custom</button>
+          </form>
+          {% endif %}
+          <button class="btn-sm danger" hx-delete="/api/jobs/{{ job.id }}" hx-swap="none" title="Löschen / Abbrechen">Löschen</button>
+        </span>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">Keine Jobs — füge einen Instagram Reel Link oben ein.</p>
+{% endif %}

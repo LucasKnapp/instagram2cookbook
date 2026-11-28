@@ -1,8 +1,7 @@
 # tests/
 
-Ground-truth URL list & smoke-test runner (see `docs/PLAN.md` §4).
+- `test_smoke.py` — standalone smoke test (safe local checks by default: DB
+  round-trip in a temp dir, frame extraction, shortcode/comment-id parsing,
+  config presence; `--full` adds live ASR/LLM/Cookbook checks).
 
-- `urls.txt` (to add) — the 8-reel ground-truth benchmark set from
-  `docs/FINDINGS_PipelineSpike.md` (DE / EN / ES; caption-only, comment-only,
-  video-only) used to validate the full pipeline.
-- `test_smoke.py` (to add) — end-to-end smoke run over `urls.txt`.
+Dev scratch (test URL lists) stays out of the repo — see `.gitignore`.

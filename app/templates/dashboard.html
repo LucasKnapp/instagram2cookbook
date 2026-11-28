@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Instagram to Cookbook{% endblock %}
+
+{% block content %}
+<h1>Dashboard</h1>
+<div id="flash" class="flash" hidden></div>
+{% if duplicate %}<div class="flash flash-warn">Already in the Cookbook: <code>{{ duplicate }}</code></div>{% endif %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+
+<form class="add-url" method="post" action="/api/queue"
+      hx-post="/api/queue" hx-target="#jobs-table" hx-swap="innerHTML">
+  <input type="url" name="url" id="url-input" placeholder="Instagram Reel URL …" required autocomplete="off">
+  <button type="submit">Hinzufügen</button>
+</form>
+
+<div class="section-title">
+  <h2 style="margin:.6rem 0">Jobs</h2>
+  <span class="sub">automatisch aktualisiert alle 3 s</span>
+</div>
+
+<section id="jobs-table" hx-get="/api/jobs/table" hx-trigger="every 3s" hx-swap="innerHTML">
+  {% include "_jobs_table.html" %}
+</section>
+
+{# Hidden trigger for instant table refresh after a delete #}
+<span hidden hx-trigger="jobs-table-refresh from:body" hx-get="/api/jobs/table"
+      hx-target="#jobs-table" hx-swap="innerHTML"></span>
+
+<script>
+  document.getElementById('url-input') && document.getElementById('url-input').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); this.form.requestSubmit(); }
+  });
+</script>
+{% endblock %}
