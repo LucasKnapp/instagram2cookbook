@@ -222,6 +222,7 @@ async def extract_recipe(
     model: str = _DEFAULT_MODEL,
     api_key: str = _DEFAULT_API_KEY,
     timeout: float | None = None,
+    max_tokens: int | None = None,
 ) -> RecipeExtraction:
     """Extract a structured German recipe from Instagram evidence.
 
@@ -242,6 +243,9 @@ async def extract_recipe(
         api_key: Bearer token sent in the ``Authorization`` header. Defaults
             to ``"ollama"`` (the Ollama dummy key — harmless for Ollama,
             required for OpenAI-compatible proxies).
+        max_tokens: Output budget in tokens. Long German recipes need a
+            generous budget — the server's default may truncate
+            (``finish_reason=length`` → 502). ``None`` uses the endpoint default.
 
     Returns:
         A validated ``RecipeExtraction`` with ``needs_web_fill`` recomputed
@@ -276,6 +280,8 @@ async def extract_recipe(
             {"role": "user", "content": _build_user_prompt(normalized)},
         ],
     }
+    if max_tokens is not None:
+        payload["max_tokens"] = max_tokens
 
     try:
         async with httpx.AsyncClient(
@@ -287,9 +293,16 @@ async def extract_recipe(
         raise LLMError(f"LLM request to {endpoint} failed: {exc}") from exc
 
     if response.status_code != 200:
+        body_text = response.text[:500]
+        if response.status_code in (500, 502, 503) and "structured_output_failed" in body_text:
+            raise LLMError(
+                f"LLM endpoint {endpoint} returned status {response.status_code}: "
+                f"structured output was truncated (finish_reason=length) — increase the "
+                f"output budget (set LLM_MAX_TOKENS, e.g. 16384) or raise the server-side budget"
+            )
         raise LLMError(
             f"LLM endpoint {endpoint} returned status {response.status_code}: "
-            f"{response.text[:500]}"
+            f"{body_text}"
         )
 
     try:
@@ -390,6 +403,7 @@ async def compare_recipes(
     model: str = _DEFAULT_MODEL,
     api_key: str = _DEFAULT_API_KEY,
     timeout: float | None = None,
+    max_tokens: int | None = None,
 ) -> bool:
     """Decide whether the LLM-extracted recipe and a blog JSON-LD recipe are the same.
 
@@ -438,6 +452,8 @@ async def compare_recipes(
             {"role": "user", "content": _build_comparison_user_prompt(extracted_payload, json_ld_recipe)},
         ],
     }
+    if max_tokens is not None:
+        payload["max_tokens"] = max_tokens
 
     try:
         async with httpx.AsyncClient(
@@ -449,9 +465,16 @@ async def compare_recipes(
         raise LLMError(f"LLM comparison request to {endpoint} failed: {exc}") from exc
 
     if response.status_code != 200:
+        body_text = response.text[:500]
+        if response.status_code in (500, 502, 503) and "structured_output_failed" in body_text:
+            raise LLMError(
+                f"LLM endpoint {endpoint} returned status {response.status_code}: "
+                f"structured output was truncated (finish_reason=length) — increase the "
+                f"output budget (set LLM_MAX_TOKENS, e.g. 16384) or raise the server-side budget"
+            )
         raise LLMError(
             f"LLM endpoint {endpoint} returned status {response.status_code}: "
-            f"{response.text[:500]}"
+            f"{body_text}"
         )
 
     try:

@@ -105,6 +105,23 @@
       <input type="text" id="f-cook" value="{{ recipe.get('cookTime', '') }}" placeholder="PT30M">
       <div class="time-human" id="cook-human"></div>
 
+      <label class="fld" for="f-category">Kategorie</label>
+      {% if categories_error %}
+      <p class="note" style="color:var(--warn-text,inherit)">⚠️ Kategorien nicht geladen ({{ categories_error }}) — manuell eingeben oder prüfen.</p>
+      {% endif %}
+      <select id="f-category" aria-label="Kategorie">
+        {% set current_category = (recipe.get('recipeCategory') or '').strip() %}
+        {% if not current_category %}
+        <option value="" selected>— keine —</option>
+        {% endif %}
+        {% for cat in categories %}
+        <option value="{{ cat }}" {% if cat == current_category %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+        <option value="__custom__" {% if current_category and current_category not in categories %}selected{% endif %}>➕ Neue Kategorie (benutzerdefiniert)…</option>
+      </select>
+      <input type="text" id="f-category-custom" placeholder="Neue Kategorie eingeben …" maxlength="60" style="margin-top:.4rem;display:none" {% if current_category and current_category not in categories %}value="{{ current_category }}"{% endif %}>
+      {% if categories %}<p class="note" style="margin-top:.25rem">{{ categories|length }} Kategorien im Cookbook gefunden — oder benutzerdefiniert eingeben.</p>{% endif %}
+
       <label class="fld">Zutaten</label>
       <table class="ingredients" id="ingredients-table">
         <thead>
@@ -486,6 +503,21 @@
     tr.querySelector('.ing-name').focus();
   });
 
+  // ---- Category ----
+  const categorySelect = document.getElementById('f-category');
+  const categoryCustom = document.getElementById('f-category-custom');
+  function syncCategory() {
+    const isCustom = categorySelect.value === '__custom__';
+    categoryCustom.style.display = isCustom ? 'block' : 'none';
+    if (!isCustom) categoryCustom.value = '';
+  }
+  categorySelect.addEventListener('change', syncCategory);
+  syncCategory();
+  function getCategory() {
+    if (categorySelect.value === '__custom__') return categoryCustom.value.trim();
+    return categorySelect.value;
+  }
+
   // ---- Commit ----
   const form = document.getElementById('recipe-form');
   const result = document.getElementById('commit-result');
@@ -521,7 +553,7 @@
       recipeIngredient: ingredients,
       recipeInstructions: instructions,
       description: {{ recipe.get('description', '') | tojson }},
-      recipeCategory: {{ recipe.get('recipeCategory', '') | tojson }},
+      recipeCategory: getCategory(),
       keywords: {{ (recipe.get('keywords') or []) | tojson }},
       needs_web_fill: {{ 'true' if recipe.get('needs_web_fill') else 'false' }},
     };

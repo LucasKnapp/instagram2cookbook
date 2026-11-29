@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = "http://localhost:11434/v1"
     LLM_MODEL: str = "qwen3.5:9b"
     LLM_API_KEY: str = "ollama"
+    # Output budget per LLM request. Long German recipes need a larger budget —
+    # the server's default may truncate (finish_reason=length → 502).
+    LLM_MAX_TOKENS: int = 16384
 
     # --- Nextcloud Cookbook ---
     COOKBOOK_BASE_URL: str = ""

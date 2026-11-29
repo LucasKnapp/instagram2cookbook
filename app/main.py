@@ -26,6 +26,7 @@ import logging
 import os
 import re
 import shutil
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -313,6 +314,51 @@ async def manifest():
     }
 
 
+
+# ---------------------------------------------------------------------------
+# Categories scan (distinct recipeCategory values across all Cookbook recipes)
+# ---------------------------------------------------------------------------
+_CATEGORIES_CACHE: dict[str, Any] = {"at": 0.0, "categories": []}
+_CATEGORIES_TTL_SECONDS = 60.0
+
+
+async def _fetch_categories() -> tuple[list[str], str | None]:
+    """Return (categories, error) — error is set on failure.
+
+    Result is cached for a short TTL so the dashboard/review pages and the
+    /api/categories endpoint do not hammer the Cookbook (which reads the
+    full recipe list).
+    """
+    now = time.time()
+    if _CATEGORIES_CACHE.get("at") and now - _CATEGORIES_CACHE["at"] < _CATEGORIES_TTL_SECONDS:
+        return list(_CATEGORIES_CACHE["categories"]), None
+    if not (
+        settings.COOKBOOK_BASE_URL.strip()
+        and settings.COOKBOOK_USER.strip()
+        and settings.COOKBOOK_APP_PASSWORD.strip()
+    ):
+        return [], "Cookbook not configured"
+    try:
+        client = CookbookClient(
+            settings.COOKBOOK_BASE_URL, settings.COOKBOOK_USER, settings.COOKBOOK_APP_PASSWORD
+        )
+        categories = await client.list_categories()
+    except CookbookError as exc:
+        return [], str(exc)
+    _CATEGORIES_CACHE["at"] = now
+    _CATEGORIES_CACHE["categories"] = categories
+    return list(categories), None
+
+
+@app.get("/api/categories")
+async def api_categories():
+    """Return distinct recipe categories from the Cookbook (cached 60s)."""
+    categories, error = await _fetch_categories()
+    if error and not categories:
+        return JSONResponse({"categories": [], "error": error}, status_code=503)
+    return {"categories": categories, **({"error": error} if error else {})}
+
+
 # ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------
@@ -344,6 +390,14 @@ async def review(request: Request, job_id: str):
         )
     recipe = job.get("recipe_data") or {}
     comment_id = scraper.extract_comment_id(job.get("url") or "")
+
+    # Scan existing categories so the review page offers a dropdown plus a
+    # custom "add new" option. On failure the page still renders — the current
+    # value is always kept as an option.
+    categories, _cat_error = await _fetch_categories()
+    current_category = (recipe.get("recipeCategory") or "").strip()
+    if current_category and current_category not in categories:
+        categories = [current_category] + categories
 
     # Parse the stored crop spec for the template (None if absent/invalid).
     crop_data = None
@@ -398,6 +452,8 @@ async def review(request: Request, job_id: str):
             "uploader_comments": uploader_comments,
             "uploader_name": uploader_name,
             "recipe_json": json.dumps(recipe, ensure_ascii=False, indent=2),
+            "categories": categories,
+            "categories_error": _cat_error,
         },
     )
 
@@ -823,6 +879,7 @@ async def api_extract(job_id: str, request: Request):
             settings.LLM_MODEL,
             settings.LLM_API_KEY,
             timeout=job.get("timeout_seconds"),
+            max_tokens=settings.LLM_MAX_TOKENS,
         )
     except llm.LLMError as exc:
         return JSONResponse({"detail": str(exc)}, status_code=502)

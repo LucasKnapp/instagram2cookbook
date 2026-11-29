@@ -76,6 +76,7 @@ All settings come from `.env` (see `.env.example` for the full template):
 | `DATA_DIR` | Where `app.db`, `source.mp4` and thumbnails live (keep on a persistent volume) |
 | `ASR_BASE_URL` / `ASR_MODEL` / `ASR_API_KEY` | OpenAI-compatible ASR endpoint (e.g. `http://<nas-host>:9000/v1`) |
 | `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | OpenAI-compatible endpoint, e.g. Ollama at `http://<nas-host>:11434/v1` or a cloud API. Base URL is normalized (`/v1/chat/completions` is appended) |
+| `LLM_MAX_TOKENS` | Output budget in tokens (default `16384`). Raise it (or the server-side budget) if the endpoint truncates long recipes |
 | `COOKBOOK_BASE_URL` | `https://<nextcloud-host>/index.php/apps/cookbook/api/v1` |
 | `COOKBOOK_USER` / `COOKBOOK_APP_PASSWORD` | Nextcloud username + **app password** (Settings → Security → Devices & sessions) |
 | `IG_COOKIES` | Optional netscape cookie file for uploader-comment detection (gitignored; use a burner account) |
@@ -121,6 +122,7 @@ The app is published as a pre-built image (no build needed on the NAS).
    - `APP_PUBLIC_URL` — e.g. `http://<nas-host>:8085`
    - `ASR_BASE_URL` / `ASR_MODEL` / `ASR_API_KEY`
    - `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY`
+   - `LLM_MAX_TOKENS` — optional, default `16384`
    - `COOKBOOK_BASE_URL` / `COOKBOOK_USER` / `COOKBOOK_APP_PASSWORD`
    - `IG_COOKIES` — only if you use the uploader-comment detection (mount the
      cookie file read-only into the container and point to its path)

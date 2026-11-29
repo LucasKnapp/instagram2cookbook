@@ -248,6 +248,24 @@ class CookbookClient:
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
+    async def list_categories(self) -> list[str]:
+        """Return the distinct recipe categories across all recipes (sorted).
+
+        Uses ``category`` (the current field) with ``recipeCategory`` as a
+        fallback for older payloads. Blank values are skipped.
+
+        Raises:
+            CookbookError: If the request fails or the shape is unexpected.
+        """
+        cats: set[str] = set()
+        for recipe in await self._list_recipes():
+            if not isinstance(recipe, dict):
+                continue
+            value = recipe.get("category") or recipe.get("recipeCategory")
+            if isinstance(value, str) and value.strip():
+                cats.add(value.strip())
+        return sorted(cats)
+
     async def check_duplicate(self, shortcode_or_url: str) -> dict | None:
         """Return the existing recipe dict if ``shortcode_or_url`` is a duplicate.
 

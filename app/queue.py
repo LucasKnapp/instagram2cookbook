@@ -138,6 +138,7 @@ async def process_job(job_id: str) -> None:
             settings.LLM_MODEL,
             settings.LLM_API_KEY,
             timeout=job.get("timeout_seconds"),
+            max_tokens=settings.LLM_MAX_TOKENS,
         )
         if _is_cancelled(job_id):
             return
@@ -159,6 +160,7 @@ async def process_job(job_id: str) -> None:
                     settings.LLM_MODEL,
                     settings.LLM_API_KEY,
                     timeout=job.get("timeout_seconds"),
+                    max_tokens=settings.LLM_MAX_TOKENS,
                 )
             except Exception as exc:  # comparison is best-effort
                 logger.warning(
