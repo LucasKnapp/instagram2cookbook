@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8085
     APP_PUBLIC_URL: str = "http://localhost:8085"
+    # Build identifier, injected by the Docker build (defaults to "dev").
+    APP_VERSION: str = "dev"
 
     # --- Login (optional; enabled when both username and password are set) ---
     APP_USERNAME: str = ""

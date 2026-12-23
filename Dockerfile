@@ -20,6 +20,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application source code
 COPY app/ ./app/
 
+# Build identity (git commit sha injected by the Docker workflow; "dev" for local builds)
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
+
 # Create persistent data directory
 RUN mkdir -p /data
 

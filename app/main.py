@@ -258,7 +258,11 @@ async def lifespan(app: FastAPI):
     """Initialize storage, start the queue worker, and stop it on shutdown."""
     db.init_db()
     queue.job_queue.start()
-    logger.info("instagram2cookbook started (DATA_DIR=%s)", settings.DATA_DIR)
+    logger.info(
+        "instagram2cookbook started (version=%s, DATA_DIR=%s)",
+        settings.APP_VERSION,
+        settings.DATA_DIR,
+    )
     yield
     await queue.job_queue.stop()
     logger.info("instagram2cookbook stopped")
@@ -322,8 +326,8 @@ if STATIC_DIR.is_dir():
 # ---------------------------------------------------------------------------
 @app.get("/health")
 async def health():
-    """Healthcheck for Docker/orchestrators."""
-    return {"status": "ok"}
+    """Healthcheck for Docker/orchestrators (includes build version)."""
+    return {"status": "ok", "version": settings.APP_VERSION}
 
 
 # NOTE: the Web Share Target manifest below was deliberately left in place but is
