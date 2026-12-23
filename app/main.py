@@ -48,6 +48,16 @@ from app.media import crop_image, extract_frame
 
 logger = logging.getLogger(__name__)
 
+# Ensure app.* INFO logs reach the container output under Uvicorn (whose default
+# logging config leaves the root/app loggers at WARNING).
+_app_logger = logging.getLogger("app")
+_app_logger.setLevel(logging.INFO)
+if not _app_logger.handlers:
+    _app_handler = logging.StreamHandler()
+    _app_handler.setFormatter(logging.Formatter("%(levelname)s:     %(message)s"))
+    _app_logger.addHandler(_app_handler)
+    _app_logger.propagate = False
+
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 STATIC_DIR = Path(__file__).parent / "static"
 
