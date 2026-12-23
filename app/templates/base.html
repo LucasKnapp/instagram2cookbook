@@ -37,7 +37,14 @@
     }
     header.site .logo { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; color: var(--text); display: flex; align-items: center; gap: .5rem; }
     header.site .logo .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--link); }
+    nav { display: flex; align-items: center; gap: .9rem; }
     nav a { color: var(--link); text-decoration: none; font-weight: 600; font-size: .92rem; }
+    nav .logout-form { display: inline-flex; align-items: center; gap: .5rem; margin: 0; }
+    nav .who { color: var(--muted); font-size: .8rem; }
+    nav .logout-form button {
+      background: none; border: 0; padding: 0; cursor: pointer; color: var(--link);
+      font: inherit; font-weight: 600; font-size: .92rem;
+    }
     h1 { font-size: 1.35rem; margin: 0 0 .3rem; letter-spacing: -0.02em; }
     h2 { font-size: 1.05rem; margin: 1.4rem 0 .5rem; }
     .flash { padding: .6rem .8rem; border-radius: 8px; margin: .8rem 0; font-size: .92rem; }
@@ -146,7 +153,15 @@
 <body>
   <header class="site">
     <a class="logo" href="/"><span class="dot"></span>Instagram to Cookbook</a>
-    <nav><a href="/">Dashboard</a></nav>
+    <nav>
+      <a href="/">Dashboard</a>
+      {% if request.state.auth_user %}
+      <form method="post" action="/logout" class="logout-form">
+        <span class="who">{{ request.state.auth_user }}</span>
+        <button type="submit">Abmelden</button>
+      </form>
+      {% endif %}
+    </nav>
   </header>
 
   <main>

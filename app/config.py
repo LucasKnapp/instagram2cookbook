@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     APP_PORT: int = 8085
     APP_PUBLIC_URL: str = "http://localhost:8085"
 
+    # --- Login (optional; enabled when both username and password are set) ---
+    APP_USERNAME: str = ""
+    APP_PASSWORD: str = ""
+    APP_SESSION_DAYS: int = 30
+
     # --- Storage ---
     DATA_DIR: str = "./data"
 

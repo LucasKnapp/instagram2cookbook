@@ -21,6 +21,7 @@ creating a job (per user direction): a duplicate URL is rejected, not queued.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -40,7 +41,7 @@ from starlette.middleware.cors import CORSMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from starlette.responses import FileResponse
 
-from app import db, llm, queue, scraper
+from app import auth, db, llm, queue, scraper
 from app.config import settings
 from app.cookbook_client import CookbookClient, CookbookError
 from app.media import crop_image, extract_frame
@@ -265,6 +266,42 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="instagram2cookbook", lifespan=lifespan)
 
+# --- Login gate (only active when APP_USERNAME + APP_PASSWORD are set) ---
+_PUBLIC_PATHS = {"/health", "/login"}
+
+
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    auth_on = auth.auth_enabled()
+    request.state.auth_enabled = auth_on
+    request.state.auth_user = None
+    if not auth_on:
+        return await call_next(request)
+
+    username = auth.verify_session_token(request.cookies.get(auth.COOKIE_NAME))
+    if username:
+        request.state.auth_user = username
+
+    if request.url.path in _PUBLIC_PATHS:
+        if request.url.path == "/login" and request.method == "GET" and username:
+            return RedirectResponse("/", status_code=303)
+        return await call_next(request)
+
+    if username:
+        return await call_next(request)
+
+    if request.url.path.startswith("/api/") or request.method not in ("GET", "HEAD"):
+        response = JSONResponse({"detail": "Authentication required"}, status_code=401)
+        if request.headers.get("hx-request"):
+            response.headers["HX-Redirect"] = "/login"
+        return response
+
+    next_url = request.url.path
+    if request.url.query:
+        next_url += "?" + request.url.query
+    return RedirectResponse(f"/login?next={quote(next_url, safe='')}", status_code=303)
+
+
 # CORS — self-hosted LAN app; keep permissive so any local UI origin can call
 # the API. ProxyHeaders — trust X-Forwarded-* from the reverse proxy so the
 # app sees the public scheme/host (redirects point at the public URL).
@@ -357,6 +394,93 @@ async def api_categories():
     if error and not categories:
         return JSONResponse({"categories": [], "error": error}, status_code=503)
     return {"categories": categories, **({"error": error} if error else {})}
+
+
+# ---------------------------------------------------------------------------
+# Login
+# ---------------------------------------------------------------------------
+def _safe_next(next_url: str | None) -> str:
+    """Only allow same-site relative redirect targets."""
+    if not next_url or not next_url.startswith("/") or next_url.startswith("//"):
+        return "/"
+    if "\\" in next_url:
+        return "/"
+    return next_url
+
+
+def _login_page(
+    request: Request,
+    *,
+    error: str | None = None,
+    next_url: str = "/",
+    username: str = "",
+    status_code: int = 200,
+):
+    return _templates.TemplateResponse(
+        request,
+        "login.html",
+        {
+            "error": error,
+            "next": _safe_next(next_url),
+            "username": username,
+            "session_days": auth.session_ttl_seconds() // 86400,
+        },
+        status_code=status_code,
+    )
+
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request):
+    if not auth.auth_enabled():
+        return RedirectResponse("/", status_code=303)
+    return _login_page(request, next_url=request.query_params.get("next") or "/")
+
+
+@app.post("/login")
+async def login_submit(request: Request):
+    if not auth.auth_enabled():
+        return RedirectResponse("/", status_code=303)
+    try:
+        form = await request.form()
+    except Exception:
+        return _login_page(request, error="Ungültige Anfrage.", status_code=400)
+    username = str(form.get("username") or "")
+    password = str(form.get("password") or "")
+    next_url = _safe_next(str(form.get("next") or "/"))
+    if not auth.verify_credentials(username, password):
+        await asyncio.sleep(0.35)  # slow down password guessing
+        return _login_page(
+            request,
+            error="Benutzername oder Passwort ist falsch.",
+            next_url=next_url,
+            username=username,
+            status_code=401,
+        )
+    ttl = auth.session_ttl_seconds()
+    response = RedirectResponse(next_url, status_code=303)
+    response.set_cookie(
+        auth.COOKIE_NAME,
+        auth.create_session_token(username, ttl),
+        max_age=ttl,
+        httponly=True,
+        samesite="lax",
+        secure=(request.url.scheme == "https"),
+        path="/",
+    )
+    return response
+
+
+@app.post("/logout")
+async def logout(request: Request):
+    response = RedirectResponse("/login", status_code=303)
+    response.delete_cookie(
+        auth.COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=(request.url.scheme == "https"),
+    )
+    return response
 
 
 # ---------------------------------------------------------------------------

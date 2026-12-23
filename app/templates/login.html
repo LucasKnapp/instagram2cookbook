@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anmelden — Instagram to Cookbook</title>
+  <style>
+    :root {
+      --bg: #faf8f5; --card: #ffffff; --card-border: #e6dfd6; --text: #2b2b2b;
+      --muted: #7a7168; --accent: #2b2b2b; --accent-text: #ffffff;
+      --link: #1d4ed8; --error-bg: #f8d7d5; --error-text: #7a2a22;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #16181d; --card: #1f232b; --card-border: #333a45; --text: #e6e3dd;
+        --muted: #9aa3b0; --accent: #e6e3dd; --accent-text: #16181d;
+        --link: #7db1ff; --error-bg: #47201d; --error-text: #ff9d8a;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5; display: flex; align-items: center; justify-content: center;
+      padding: 1.25rem;
+    }
+    .login-card {
+      width: 100%; max-width: 390px; background: var(--card);
+      border: 1px solid var(--card-border); border-radius: 16px;
+      padding: 1.7rem 1.5rem 1.5rem;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, .07);
+    }
+    .logo {
+      display: flex; align-items: center; gap: .5rem; font-weight: 700;
+      font-size: .95rem; color: var(--muted); letter-spacing: -.01em;
+      margin-bottom: 1.1rem;
+    }
+    .logo .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--link); }
+    h1 { font-size: 1.35rem; margin: 0 0 .25rem; letter-spacing: -.02em; }
+    .sub { color: var(--muted); font-size: .88rem; margin: 0 0 1.2rem; }
+    .error {
+      background: var(--error-bg); color: var(--error-text);
+      border: 1px solid var(--error-text); border-radius: 9px;
+      padding: .55rem .7rem; font-size: .88rem; margin-bottom: .8rem;
+    }
+    label { display: block; font-weight: 600; font-size: .86rem; margin: .8rem 0 .3rem; }
+    input[type="text"], input[type="password"] {
+      width: 100%; padding: .72rem .8rem; font-size: 1rem; border-radius: 10px;
+      border: 1px solid var(--card-border); background: var(--bg); color: var(--text);
+      font-family: inherit; -webkit-appearance: none; appearance: none;
+    }
+    input[type="text"]:focus, input[type="password"]:focus {
+      outline: 2px solid var(--link); outline-offset: 1px; border-color: transparent;
+    }
+    button[type="submit"] {
+      width: 100%; margin-top: 1.15rem; padding: .75rem 1rem; font-size: .98rem;
+      font-weight: 600; border-radius: 10px; border: 0; cursor: pointer;
+      background: var(--accent); color: var(--accent-text); font-family: inherit;
+    }
+    .hint { margin-top: .9rem; color: var(--muted); font-size: .78rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <main class="login-card">
+    <div class="logo"><span class="dot"></span>Instagram to Cookbook</div>
+    <h1>Anmelden</h1>
+    <p class="sub">Dieser Bereich ist passwortgeschützt.</p>
+    {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/login">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label for="username">Benutzername</label>
+      <input type="text" id="username" name="username" autocomplete="username"
+             autocapitalize="none" autocorrect="off" spellcheck="false"
+             value="{{ username }}" required>
+      <label for="password">Passwort</label>
+      <input type="password" id="password" name="password" autocomplete="current-password" required>
+      <button type="submit">Anmelden</button>
+    </form>
+    <p class="hint">Nach der Anmeldung bleibt das Gerät {{ session_days }} Tage angemeldet.</p>
+  </main>
+</body>
+</html>

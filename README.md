@@ -31,8 +31,8 @@ LLM extraction, human review gate, Nextcloud commit).
   - **Nextcloud** with the **Cookbook** app (REST API v1)
 - **Docker** with **Compose** (or a Python 3.11+ venv if you prefer to run without Docker)
 - **ffmpeg** on the host running the app (installed in the image)
-- The app itself is LAN-only and has no built-in auth — put it behind a reverse
-  proxy (see below).
+- The app itself is LAN-only; set `APP_USERNAME` + `APP_PASSWORD` to enable
+  the built-in login page, or leave them empty behind a reverse proxy (see below).
 
 ## Install
 
@@ -73,6 +73,8 @@ All settings come from `.env` (see `.env.example` for the full template):
 | Variable | Purpose |
 |---|---|
 | `APP_PUBLIC_URL` | Public base URL of this app (used for thumbnail URLs in the Cookbook payload) |
+| `APP_USERNAME` / `APP_PASSWORD` | Optional shared login. When both are set, all pages/APIs require signing in at `/login`; empty = no in-app login |
+| `APP_SESSION_DAYS` | How long a logged-in browser stays signed in (default `30`) |
 | `DATA_DIR` | Where `app.db`, `source.mp4` and thumbnails live (keep on a persistent volume) |
 | `ASR_BASE_URL` / `ASR_MODEL` / `ASR_API_KEY` | OpenAI-compatible ASR endpoint (e.g. `http://<nas-host>:9000/v1`) |
 | `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | OpenAI-compatible endpoint, e.g. Ollama at `http://<nas-host>:11434/v1` or a cloud API. Base URL is normalized (`/v1/chat/completions` is appended) |
@@ -128,6 +130,9 @@ The app is published as a pre-built image (no build needed on the NAS).
      cookie file read-only into the container and point to its path)
    - `DATA_DIR=/data` — set this explicitly (the image default is `./data`,
      which is not the mounted volume)
+   - `APP_USERNAME` / `APP_PASSWORD` — optional shared login credentials;
+     when both are set, users log in on the website's own `/login` page
+     (session cookie, `APP_SESSION_DAYS` default 30)
 4. **Network:** LAN-only, behind your reverse proxy (e.g. Nginx Proxy Manager
    with an IP-based access list — see Network / deployment below).
 
@@ -137,14 +142,18 @@ image and UI-provided environment variables instead.
 
 ## Network / deployment
 
-The app intentionally ships **without authentication** — it is meant to live on
-a trusted LAN. To make it work for friends on iOS and Android without
-installing anything:
+The app can run **with or without authentication**. For friends on iOS and
+Android without installing anything:
 
-- Do **not** port-forward the app to the internet.
-- Put it behind a reverse proxy (e.g. Nginx Proxy Manager) with an **IP-based
-  access list** containing only your home subnets. LAN requests then pass
-  with no login dialog; everything from outside is denied.
+- Set `APP_USERNAME` + `APP_PASSWORD` in the container environment to enable
+  the in-app login page. Users sign in once on `/login` (normal HTML fields,
+  paste/password-manager friendly) and stay signed in for `APP_SESSION_DAYS`.
+  If you front the app with Nginx Proxy Manager, remove its Basic Auth prompt
+  once the in-app login is live so users only see the website login.
+- Leave `APP_USERNAME` / `APP_PASSWORD` empty to keep the original no-login
+  LAN mode (e.g. behind an IP-only access list).
+- Do **not** port-forward the app directly to the internet; keep the reverse
+  proxy / HTTPS in front.
 - No PWA, no share target — the mobile flow is paste-URL (or share to a
   browser and paste), which works on any device.
 
@@ -153,6 +162,7 @@ installing anything:
 ```text
 .
 ├── app/                     # FastAPI service
+│   ├── auth.py              # optional in-app login (signed session cookie)
 │   ├── main.py              # routes + review page rendering
 │   ├── queue.py             # SQLite background worker / pipeline orchestrator
 │   ├── config.py            # settings from env
@@ -173,10 +183,11 @@ installing anything:
 
 ## Security notes
 
-- All credentials live in `.env` / `cookies.txt` (gitignored). They are never
-  committed and never printed.
-- The app is **not** designed to be reachable from the internet — keep it on a
-  trusted network (see Network / deployment).
+- All credentials live in `.env` / container env / `cookies.txt` (gitignored).
+  They are never committed and never printed.
+- In-app login credentials are passed via `APP_USERNAME` / `APP_PASSWORD` and
+  are never stored in the repository. Sessions are signed HTTP-only cookies.
+- Keep the app behind a reverse proxy with HTTPS; don't expose port 8085 directly.
 - Automated scraping with a real Instagram account is an account-ToS risk;
   keep it to a burner/test account.
 - `data/` (job artifacts and the SQLite database) is gitignored — treat it as
@@ -185,6 +196,6 @@ installing anything:
 ## Roadmap / open items
 
 - HTTPS / domain setup via Nginx Proxy Manager (LAN-only, IP-based access list — see the
-  Network / deployment section).
+  Network / deployment section). If using the in-app login, drop NPM Basic Auth.
 - Bounded web fill (SearXNG) — future, optional.
 - Smoke test (`tests/test_smoke.py`) — implemented and passing.
